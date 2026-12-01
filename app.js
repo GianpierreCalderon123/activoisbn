@@ -4,7 +4,7 @@ const BASE=CFG.apiBase||'/api/paginas.asmx/';
 const $=id=>document.getElementById(id);
 let currentUser='', selected=null, busy=false, editingRecordId=null;
 const FIELD_GROUPS={
- ident:[['CodigoNuevo','Código nuevo',true],['CodSbn','Código patrimonial'],['Cod2023','Código 2023'],['Cod2025','Código 2025'],['Serie','Serie'],['DescripcionActivo','Descripción del activo',true],['Marca','Marca'],['Modelo','Modelo'],['Observacion1','Observación 1'],['Observacion2','Observación 2'],['Color','Color'],['Largo','Largo'],['Ancho','Ancho'],['Alto','Alto']],
+ ident:[['CodigoNuevo','Código nuevo',true],['CodSbn','Código patrimonial'],['Cod2023','Código 2023'],['Cod2025','Código 2025'],['Serie','Serie'],['DescripcionActivo','Descripción del activo',true],['Marca','Marca'],['Modelo','Modelo'],['Material','Material'],['Observacion1','Observación 1'],['Observacion2','Observación 2'],['Color','Color'],['Largo','Largo'],['Ancho','Ancho'],['Alto','Alto']],
  ubic:[['UbicacionCodigo','Código de ubicación'],['UbicacionDescripcion','Descripción de ubicación'],['CoordinacionArea','Coordinación / área'],['SubunidadServicio','Subunidad / servicio'],['UnidadOrganica','Unidad orgánica'],['UsuarioAsignadoNombre','Usuario asignado'],['Locador','Locador']]
 };
 const FIELDS=[...FIELD_GROUPS.ident,...FIELD_GROUPS.ubic];
@@ -183,9 +183,17 @@ $('lookup').onclick=async()=>{
  }))form.namedItem(key).value=aliases.map(k=>selected[k]).find(v=>v!==null&&v!==undefined)??'';
  const estado=String(selected.EstadoActivo??selected.Estado??'').trim().toUpperCase();
  form.namedItem('EstadoActivo').value=({B:'B',BUENO:'B',R:'R',REGULAR:'R',M:'M',MALO:'M'})[estado]??'';
- // Android special-asset rule: only the listed patrimonial items receive series, brand and model.
- for(const key of ['Serie','Marca','Modelo'])form.namedItem(key).value='';
- if(special){form.namedItem('Serie').value=special.serie||SEARCH_FIELDS.Serie.map(k=>selected[k]).find(Boolean)||'';form.namedItem('Marca').value=special.marca||selected.Marca||'';form.namedItem('Modelo').value=special.modelo||selected.Modelo||''}
+ // All master assets receive their available identification details; legacy TSV is fallback only.
+ const firstValue=(aliases,fallback='')=>aliases.map(k=>selected[k]).find(v=>v!=null&&String(v).trim()!=='')??fallback;
+ for(const [key,aliases,fallback] of [
+  ['Marca',['Marca','MarcaActivo','marca'],special?.marca],
+  ['Modelo',['Modelo','ModeloActivo','modelo'],special?.modelo],
+  ['Serie',SEARCH_FIELDS.Serie,special?.serie],
+  ['Material',['Material','MaterialActivo','material'],''],
+  ['Largo',['Largo','largo','Longitud'],''],
+  ['Ancho',['Ancho','ancho'],''],
+  ['Alto',['Alto','alto','Altura'],'']
+ ])form.namedItem(key).value=firstValue(aliases,fallback??'');
  updateTomaProgress();
  // No modificar ubicación, usuario, locador ni fotografías.
 };
