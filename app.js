@@ -11,6 +11,23 @@ const FIELDS=[...FIELD_GROUPS.ident,...FIELD_GROUPS.ubic];
 const PICKER_FIELDS=['UbicacionCodigo','UsuarioAsignadoNombre','Locador'];
 const pickers={UbicacionCodigo:{store:'ubicaciones',keys:['Codigo','Descripcion'],caption:'Ubicación'},UsuarioAsignadoNombre:{store:'usuarios',keys:['CodigoUsuario','NombreCompleto'],caption:'Usuario asignado'},Locador:{store:'locadores',keys:['CodigoLocador','NombreCompleto'],caption:'Locador'}};
 $('fields').innerHTML=Object.entries(FIELD_GROUPS).map(([group,items])=>`<div class="field-group" data-group="${group}">${items.map(([key,label])=>`<label>${label}<input name="${key}" autocomplete="off">${['Marca','Modelo','Serie'].includes(key)?`<span class="missing-field-actions"><button type="button" data-missing="${key}" data-value="${key==='Modelo'?'S/Modelo':key==='Marca'?'S/M':'S/S'}">${key==='Modelo'?'S/Modelo':key==='Marca'?'S/M':'S/S'}</button><button type="button" data-missing="${key}" data-value="Inaccesible">Inaccesible</button><button type="button" data-missing="${key}" data-value="Ilegible">Ilegible</button></span>`:''}</label>`).join('')}</div>`).join('');
+// Optional dimensions: preserve typed values until the user saves or starts another asset.
+const dimensionKeys=['Largo','Ancho','Alto'];
+const dimensionForm=$('form');
+const dimensionToggle=document.createElement('input');
+dimensionToggle.type='checkbox';dimensionToggle.id='sinDimensiones';dimensionToggle.style.width='auto';
+const dimensionLabel=document.createElement('label');
+dimensionLabel.style.display='flex';dimensionLabel.style.alignItems='center';dimensionLabel.style.gap='8px';
+dimensionLabel.append(dimensionToggle,document.createTextNode('Sin dimensiones'));
+const dimensionHeading=document.createElement('strong');dimensionHeading.textContent='Dimensiones';
+const dimensionStart=dimensionForm.elements.namedItem('Largo').closest('label');
+dimensionStart.before(dimensionHeading,dimensionLabel);
+function applyDimensionToggle(){
+ for(const key of dimensionKeys)dimensionForm.elements.namedItem(key).disabled=dimensionToggle.checked;
+}
+function resetDimensionToggle(){dimensionToggle.checked=false;applyDimensionToggle()}
+dimensionToggle.addEventListener('change',applyDimensionToggle);
+dimensionForm.addEventListener('reset',resetDimensionToggle);
 // Shortcuts used by Android inventory operators; never overwrite without an explicit tap.
 $('fields').addEventListener('click',event=>{
  const button=event.target.closest('button[data-missing]');if(!button)return;
@@ -173,6 +190,7 @@ $('lookup').onclick=async()=>{
  $('found').textContent=selected?'Activo encontrado en maestros locales':'No se encontró el activo en los maestros descargados';
  if(!selected)return;
  const special=(await specialAssets())[field].get(q) || (await specialAssets()).CodSbn.get(String(SEARCH_FIELDS.CodSbn.map(k=>selected[k]).find(Boolean)||'').trim().toLocaleLowerCase()) || (await specialAssets()).Cod2025.get(String(SEARCH_FIELDS.Cod2025.map(k=>selected[k]).find(Boolean)||'').trim().toLocaleLowerCase()) || (await specialAssets()).Cod2023.get(String(SEARCH_FIELDS.Cod2023.map(k=>selected[k]).find(Boolean)||'').trim().toLocaleLowerCase()) || (await specialAssets()).Serie.get(String(SEARCH_FIELDS.Serie.map(k=>selected[k]).find(Boolean)||'').trim().toLocaleLowerCase());
+ resetDimensionToggle();
  const form=$('form').elements;
  // Igual que Android: solo datos de identificación; el código nuevo siempre queda vacío.
  form.namedItem('CodigoNuevo').value='';
@@ -197,7 +215,7 @@ $('lookup').onclick=async()=>{
  updateTomaProgress();
  // No modificar ubicación, usuario, locador ni fotografías.
 };
-$('form').onsubmit=async e=>{e.preventDefault();const f=new FormData(e.target);const data=Object.fromEntries([...f.entries()].filter(([k])=>!['photo','qr','seriesphoto'].includes(k)));data.Usuario=currentUser;data.EstadoActivo=f.get('EstadoActivo');data.Sit=f.get('Sit')||'EN USO';data.EsTercero=f.has('EsTercero')?'true':'false';for(const k of ['Marca','Modelo','Serie']){if(!data[k]?.trim()){setTab('ident');$('form').elements.namedItem(k).focus();return alert(k+' obligatorio')}}if(!data.CodigoNuevo?.trim()){setTab('ident');return alert('Código nuevo obligatorio')}if(!data.DescripcionActivo?.trim()){setTab('ident');return alert('Descripción del activo obligatoria')}if(!data.UbicacionCodigo?.trim()){setTab('ubic');return alert('Seleccione una ubicación')}if(!data.UsuarioAsignadoNombre?.trim()){setTab('ubic');return alert('Seleccione un usuario asignado')}if((!$('photo').files.length&&!((editingRecordId&&await get('records',editingRecordId))?.photos?.[0]))||(!$('qr').files.length&&!((editingRecordId&&await get('records',editingRecordId))?.photos?.[1]))){setTab('fotos');return alert('Foto del activo y foto del QR son obligatorias')}data.Ubicacion=data.UbicacionCodigo;if(data.CodSbn?.length&&data.CodSbn.length!==12&&!confirm('El código patrimonial no tiene 12 caracteres. ¿Guardar igualmente?'))return;const prior=editingRecordId?await get('records',editingRecordId):null;
+$('form').onsubmit=async e=>{e.preventDefault();const f=new FormData(e.target);const data=Object.fromEntries([...f.entries()].filter(([k])=>!['photo','qr','seriesphoto'].includes(k)));if(dimensionToggle.checked)for(const key of dimensionKeys)data[key]='';data.Usuario=currentUser;data.EstadoActivo=f.get('EstadoActivo');data.Sit=f.get('Sit')||'EN USO';data.EsTercero=f.has('EsTercero')?'true':'false';for(const k of ['Marca','Modelo','Serie']){if(!data[k]?.trim()){setTab('ident');$('form').elements.namedItem(k).focus();return alert(k+' obligatorio')}}if(!data.CodigoNuevo?.trim()){setTab('ident');return alert('Código nuevo obligatorio')}if(!data.DescripcionActivo?.trim()){setTab('ident');return alert('Descripción del activo obligatoria')}if(!data.UbicacionCodigo?.trim()){setTab('ubic');return alert('Seleccione una ubicación')}if(!data.UsuarioAsignadoNombre?.trim()){setTab('ubic');return alert('Seleccione un usuario asignado')}if((!$('photo').files.length&&!((editingRecordId&&await get('records',editingRecordId))?.photos?.[0]))||(!$('qr').files.length&&!((editingRecordId&&await get('records',editingRecordId))?.photos?.[1]))){setTab('fotos');return alert('Foto del activo y foto del QR son obligatorias')}data.Ubicacion=data.UbicacionCodigo;if(data.CodSbn?.length&&data.CodSbn.length!==12&&!confirm('El código patrimonial no tiene 12 caracteres. ¿Guardar igualmente?'))return;const prior=editingRecordId?await get('records',editingRecordId):null;
 if(prior?.sentData)return alert('Esta toma ya se envió al servidor y no puede editarse localmente.');
 const item=prior||{id:crypto.randomUUID(),remoteId:Math.floor(100000000+Math.random()*899999999),status:'pending',createdAt:new Date().toISOString(),sentData:false,uploaded:[false,false,false],attempts:0};
 item.data=data;item.photos=['photo','qr','seriesphoto'].map((id,i)=>$(id).files[0]||prior?.photos?.[i]||null);try{await put('records',item);try{await put('meta',{id:contextKey(),data:Object.fromEntries(contextFields.map(k=>[k,data[k]??'']))})}catch(e){console.warn('No se guardó contexto',e)}editPhotos=[];alert('Inventario y fotografías guardados localmente');e.target.reset();editingRecordId=null;$('recordMode').textContent='Nueva toma';selected=null;$('found').textContent='';show('home')}catch(err){alert('No se pudo guardar: '+err.message)}};
