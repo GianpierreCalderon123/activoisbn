@@ -255,7 +255,52 @@ async function renderRecords(){
  if(!rows.length)$('records').textContent='No hay registros locales';
 }
 function log(s){$('log').textContent+=s+'\n'}
-$('syncmasters').onclick=async()=>{if(!navigator.onLine)return alert('Necesitas internet');$('syncmasters').disabled=true;$('log').textContent='';const endpoints=[['usuariosSistema','ObtenerMaestroUsuariosSistema'],['ubicaciones','ObtenerMaestroUbicacionesV2'],['usuarios','ObtenerMaestroUsuarios'],['locadores','ObtenerMaestroLocadores']];try{for(const [id,method] of endpoints){log('Descargando '+id+'...');const rows=rowsOf(await api(method,{}));if(id==='usuariosSistema'&&!rows.length)throw Error('UsuariosSistema vacío');await put('masters',{id,rows,updatedAt:new Date().toISOString()});log('OK: '+rows.length+' registros')}const size=Number(CFG.pageSize)||500;let page=1,total=0,rows=[];while(true){log('Activos, página '+page+'...');const batch=rowsOf(await api('ObtenerMaestroActivosV2',{pagina:page,tamanoPagina:size}));rows.push(...batch);total+=batch.length;log('Activos descargados: '+total);if(batch.length<size)break;if(page++>10000)throw Error('Límite de páginas superado')}await put('masters',{id:'activos',rows,updatedAt:new Date().toISOString()});log('Maestros sincronizados correctamente: '+total+' activos')}catch(e){log('ERROR: '+e.message+'; se conservan los maestros previos.')}finally{$('syncmasters').disabled=false}};
+// Replace only the master store, atomically, after all downloads succeed.
+async function replaceMasters(entries){
+ const db=await openDB();
+ return new Promise((resolve,reject)=>{
+  let tx;
+  try{
+   tx=db.transaction('masters','readwrite');
+   tx.oncomplete=()=>{db.close();resolve()};
+   tx.onabort=()=>{db.close();reject(tx.error||Error('Actualización de maestros cancelada'))};
+   const store=tx.objectStore('masters');
+   store.clear();
+   for(const entry of entries)store.put(entry);
+  }catch(e){if(tx){try{tx.abort()}catch{}}db.close();reject(e)}
+ });
+}
+$('syncmasters').onclick=async()=>{
+ if(!navigator.onLine)return alert('Necesitas internet');
+ $('syncmasters').disabled=true;$('log').textContent='';
+ const endpoints=[['usuariosSistema','ObtenerMaestroUsuariosSistema'],['ubicaciones','ObtenerMaestroUbicacionesV2'],['usuarios','ObtenerMaestroUsuarios'],['locadores','ObtenerMaestroLocadores']];
+ const entries=[];
+ try{
+  for(const [id,method] of endpoints){
+   log('Descargando '+id+'...');
+   const rows=rowsOf(await api(method,{}));
+   if(id==='usuariosSistema'&&!rows.length)throw Error('UsuariosSistema vacío');
+   entries.push({id,rows,updatedAt:new Date().toISOString()});
+   log('Descargado: '+rows.length+' registros');
+  }
+  const size=Number(CFG.pageSize)||500;let page=1,rows=[];
+  while(true){
+   log('Activos, página '+page+'...');
+   const batch=rowsOf(await api('ObtenerMaestroActivosV2',{pagina:page,tamanoPagina:size}));
+   rows.push(...batch);log('Activos descargados: '+rows.length);
+   if(batch.length<size)break;
+   if(page++>10000)throw Error('Límite de páginas superado');
+  }
+  if(!rows.length)throw Error('Maestro de activos vacío');
+  entries.push({id:'activos',rows,updatedAt:new Date().toISOString()});
+  log('Reemplazando maestros anteriores...');
+  await replaceMasters(entries);
+  selected=null;
+  log('Maestros renovados correctamente: '+rows.length+' activos. Tomas y fotografías conservadas.');
+ }catch(e){log('ERROR: '+e.message+'; se conservan los maestros previos.')}
+ finally{$('syncmasters').disabled=false}
+};
+
 
 function setupMasterSelectors(){
  for(const [field,meta] of Object.entries(pickers)){
